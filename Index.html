@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Definite Integral Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            background-color: #f3f4f6;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-5xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden grid grid-cols-1 md:grid-cols-3 min-h-[80vh]">
+        
+        <div class="p-6 bg-slate-50 border-r border-slate-200 flex flex-col justify-between">
+            <div>
+                <h1 class="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+                    <span>∫</span> Integral Calculator
+                </h1>
+
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-slate-600 mb-1">Function f(x)</label>
+                    <div class="relative">
+                        <span class="absolute left-3 top-2.5 text-slate-400 italic">f(x) =</span>
+                        <input type="text" id="functionInput" value="x^2 - 2x" 
+                            class="w-full pl-14 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-lg">
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1">Try: sin(x), x^3 - 3*x, exp(-x^2)</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Lower Limit (a)</label>
+                        <input type="number" id="limitA" value="0" step="any"
+                            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Upper Limit (b)</label>
+                        <input type="number" id="limitB" value="3" step="any"
+                            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono">
+                    </div>
+                </div>
+
+                <div id="errorMessage" class="hidden text-sm text-red-600 bg-red-50 p-3 rounded-lg border border-red-200 mb-4">
+                </div>
+            </div>
+
+            <div class="bg-blue-600 text-white p-5 rounded-xl shadow-inner mt-6">
+                <div class="text-xs uppercase tracking-wider opacity-75 font-semibold">Definite Integral Result</div>
+                <div class="text-xs font-mono mt-1 flex items-center gap-1">
+                    <span>∫</span>
+                    <span class="border-b border-white/50 text-[10px]" id="displayB">3</span>
+                    <span class="-ml-1" id="displayA">0</span>
+                    <span class="ml-1" id="displayFunc">f(x) dx</span>
+                </div>
+                <div id="resultValue" class="text-3xl font-bold font-mono mt-2 truncate">0.00</div>
+            </div>
+        </div>
+
+        <div class="col-span-2 p-6 flex flex-col justify-center bg-white relative min-h-[400px]">
+            <canvas id="graphCanvas"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // Global variables for Chart and parsed expressions
+        let mathChart;
+        const ctx = document.getElementById('graphCanvas').getContext('2d');
+
+        // DOM elements
+        const functionInput = document.getElementById('functionInput');
+        const limitAInput = document.getElementById('limitA');
+        const limitBInput = document.getElementById('limitB');
+        const resultValue = document.getElementById('resultValue');
+        const errorMessage = document.getElementById('errorMessage');
+        
+        const displayA = document.getElementById('displayA');
+        const displayB = document.getElementById('displayB');
+        const displayFunc = document.getElementById('displayFunc');
+
+        // Simpson's Rule for numerical integration
+        function calculateIntegral(f, a, b, n = 1000) {
+            if (n % 2 !== 0) n++; // Simpson's rule requires an even number of intervals
+            const h = (b - a) / n;
+            let sum = f(a) + f(b);
+
+            for (let i = 1; i < n; i++) {
+                const x = a + i * h;
+                sum += i % 2 === 0 ? 2 * f(x) : 4 * f(x);
+            }
+            return (h / 3) * sum;
+        }
+
+        // Core compilation and calculation loop
+        function updateGraphAndCalculations() {
+            errorMessage.classList.add('hidden');
+            const exprString = functionInput.value;
+            const a = parseFloat(limitAInput.value);
+            const b = parseFloat(limitBInput.value);
+
+            // Update LaTeX-like labels on the result card
+            displayA.innerText = isNaN(a) ? 'a' : a;
+            displayB.innerText = isNaN(b) ? 'b' : b;
+            displayFunc.innerText = `(${exprString}) dx`;
+
+            if (isNaN(a) || isNaN(b)) {
+                showError("Please enter valid numeric limits.");
+                return;
+            }
+
+            try {
+                // Compile the mathematical expression using math.js
+                const compiledExpr = math.compile(exprString);
+                const f = (x) => compiledExpr.evaluate({ x: x });
+
+                // Test evaluation to catch math conversion issues early
+                f(a);
+
+                // 1. Calculate the Integral Value
+                const result = calculateIntegral(f, a, b);
+                resultValue.innerText = Number(result.toFixed(5)).toString(); // format to 5 decimal places max without trailing zeros
+
+                // 2. Generate Graph Data points
+                // Setup dynamic graph bounds based on integration bounds + padding
+                const padding = Math.max(Math.abs(b - a) * 0.5, 2);
+                const graphMinX = Math.min(a, b) - padding;
+                const graphMaxX = Math.max(a, b) + padding;
+                
+                const labels = [];
+                const functionPoints = [];
+                const shadedPoints = [];
+
+                const steps = 200;
+                const stepSize = (graphMaxX - graphMinX) / steps;
+
+                for (let i = 0; i <= steps; i++) {
+                    const x = graphMinX + (i * stepSize);
+                    let y;
+                    try {
+                        y = f(x);
+                    } catch(e) { y = null; }
+
+                    labels.push(x);
+                    functionPoints.push({ x: x, y: y });
+
+                    // Map points falling inside the Integration boundary limits
+                    if (x >= Math.min(a, b) && x <= Math.max(a, b)) {
+                        shadedPoints.push({ x: x, y: y });
+                    }
+                }
+
+                renderChart(labels, functionPoints, shadedPoints, a, b);
+
+            } catch (error) {
+                showError("Invalid mathematical expression. Use standard notation like x^2, 2*x, sin(x).");
+                resultValue.innerText = "Error";
+            }
+        }
+
+        function showError(msg) {
+            errorMessage.innerText = msg;
+            errorMessage.classList.remove('hidden');
+        }
+
+        function renderChart(labels, functionPoints, shadedPoints, a, b) {
+            if (mathChart) {
+                mathChart.destroy();
+            }
+
+            mathChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'f(x)',
+                            data: functionPoints,
+                            borderColor: '#2563eb', // Blue-600
+                            borderWidth: 3,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.1
+                        },
+                        {
+                            label: 'Integrated Area',
+                            data: shadedPoints,
+                            backgroundColor: 'rgba(37, 99, 235, 0.25)', // Shaded light blue region
+                            borderColor: 'transparent',
+                            pointRadius: 0,
+                            fill: 'origin', // Fills down/up to the x-axis
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            position: 'bottom',
+                            grid: { color: '#e2e8f0' },
+                            title: { display: true, text: 'x', font: { weight: 'bold' } }
+                        },
+                        y: {
+                            type: 'linear',
+                            grid: { color: '#e2e8f0' },
+                            title: { display: true, text: 'y', font: { weight: 'bold' } }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }, // Hide cluttered legends
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => `x: ${context.parsed.x.toFixed(2)}, y: ${context.parsed.y.toFixed(2)}`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Add real-time event listeners to recalculate on typing/input alterations
+        [functionInput, limitAInput, limitBInput].forEach(element => {
+            element.addEventListener('input', updateGraphAndCalculations);
+        });
+
+        // Initial Run on Load
+        updateGraphAndCalculations();
+    </script>
+</body>
+</html>
